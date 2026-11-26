@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import mimetypes
 import re
@@ -118,29 +119,55 @@ async def _download_direct(url: str, dest_dir: Path) -> DownloadedFile:
     return DownloadedFile(path=target, source_url=url, caption=caption)
 
 
+# yt-dlp runs as a subprocess (like gallery-dl): imported in-process it keeps
+# ~40 MB of extractors resident forever, plus whatever a download allocated.
+YTDLP_CMD = [sys.executable, "-m", "yt_dlp"]
+SUBPROCESS_TIMEOUT = 600
+
+
+def _ytdlp_args(url: str, dest_dir: Path, cookies: Path | None) -> list[str]:
+    args = [
+        *YTDLP_CMD,
+        "--ignore-config",            # same behaviour as the old embedded API
+        "--output", str(dest_dir / "%(id)s.%(ext)s"),
+        "--quiet",
+        "--no-warnings",
+        "--no-progress",
+        "--restrict-filenames",
+        "--playlist-items", f"1-{MAX_PLAYLIST_ITEMS}",
+        # Download AND print the top-level info dict (what extract_info returned).
+        "--dump-single-json",
+        "--no-simulate",
+    ]
+    if cookies:
+        args += ["--cookies", str(cookies)]
+    args += ["--", url]
+    return args
+
+
 async def _download_ytdlp(
     url: str, dest_dir: Path, cookies: Path | None
 ) -> list[DownloadedFile]:
-    return await asyncio.to_thread(_ytdlp_sync, url, dest_dir, cookies)
-
-
-def _ytdlp_sync(url: str, dest_dir: Path, cookies: Path | None) -> list[DownloadedFile]:
-    from yt_dlp import YoutubeDL
-
     before = set(dest_dir.iterdir())
-    opts = {
-        "outtmpl": str(dest_dir / "%(id)s.%(ext)s"),
-        "quiet": True,
-        "no_warnings": True,
-        "restrictfilenames": True,
-        "playlist_items": f"1-{MAX_PLAYLIST_ITEMS}",
-        "noprogress": True,
-    }
-    if cookies:
-        opts["cookiefile"] = str(cookies)
-    with YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    proc = await asyncio.create_subprocess_exec(
+        *_ytdlp_args(url, dest_dir, cookies),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(
+            proc.communicate(), timeout=SUBPROCESS_TIMEOUT
+        )
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise DownloadError("yt-dlp timed out")
+    if proc.returncode != 0:
+        raise DownloadError(
+            f"yt-dlp exited with {proc.returncode}: "
+            f"{stderr.decode(errors='replace').strip()[:500]}"
+        )
 
+    info = _last_json_object(stdout)
     caption = (info.get("title") or info.get("description") or "").strip() or None
     uploader = info.get("uploader") or info.get("uploader_id")
     new_files = [
@@ -150,6 +177,20 @@ def _ytdlp_sync(url: str, dest_dir: Path, cookies: Path | None) -> list[Download
         DownloadedFile(path=p, source_url=url, caption=caption, uploader=uploader)
         for p in sorted(new_files)
     ]
+
+
+def _last_json_object(stdout: bytes) -> dict:
+    """yt-dlp prints the info dict as one JSON line; tolerate stray output."""
+    for line in reversed(stdout.decode(errors="replace").splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(data, dict):
+                return data
+    return {}
 
 
 async def _download_gallery_dl(
@@ -170,9 +211,12 @@ async def _download_gallery_dl(
         *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
     try:
-        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=600)
+        _, stderr = await asyncio.wait_for(
+            proc.communicate(), timeout=SUBPROCESS_TIMEOUT
+        )
     except asyncio.TimeoutError:
         proc.kill()
+        await proc.wait()
         raise DownloadError("gallery-dl timed out")
 
     new_files = [

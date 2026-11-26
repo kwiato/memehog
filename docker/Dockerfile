@@ -31,8 +31,12 @@ RUN pip install --no-cache-dir .
 RUN useradd --uid 1000 --create-home memehog
 USER memehog
 
+# MALLOC_ARENA_MAX: glibc gives every worker thread (asyncio.to_thread pool:
+# hashing, thumbnails, DB) its own malloc arena and rarely hands the memory
+# back; two arenas keep RSS from creeping up on a small board.
 ENV DATA_DIR=/data \
-    HOME=/home/memehog
+    HOME=/home/memehog \
+    MALLOC_ARENA_MAX=2
 VOLUME /data
 EXPOSE 2137
 

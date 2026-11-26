@@ -97,9 +97,9 @@ async def run() -> None:
 
     bot = None
     if settings.bot_token:
-        from aiogram import Bot
+        from .bot.telegram import TelegramAPI
 
-        bot = Bot(token=settings.bot_token)
+        bot = TelegramAPI(settings.bot_token)
 
     app = create_app(
         settings, session_factory, search, queue, scheduler=scheduler, bot=bot

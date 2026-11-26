@@ -97,15 +97,32 @@ def probe(path: Path) -> MediaInfo:
     return info
 
 
+# Modes that resize the same before or after RGB conversion. Palette and
+# alpha images keep the convert-first path so their thumbnails don't change.
+_RESIZE_FIRST_MODES = {"RGB", "L", "CMYK", "YCbCr"}
+
+
+def thumbnail_rgb(img: Image.Image, size: int) -> Image.Image:
+    """RGB thumbnail without a full-resolution decode or copy.
+
+    thumbnail() on a freshly opened JPEG uses draft(), so libjpeg decodes it
+    at 1/2–1/8 scale; converting to RGB first would force a full decode plus
+    a full-size copy (a 12 MP photo ≈ 70 MB of peak RSS on the Pi)."""
+    if img.mode not in _RESIZE_FIRST_MODES:
+        img = img.convert("RGB")
+        img.thumbnail((size, size))
+        return img
+    img.thumbnail((size, size))
+    return img if img.mode == "RGB" else img.convert("RGB")
+
+
 def make_thumbnail(src: Path, dst: Path, media_type: str) -> bool:
     """Create a JPEG thumbnail; returns False if it couldn't be made."""
     dst.parent.mkdir(parents=True, exist_ok=True)
     if media_type in ("image", "animation"):
         try:
             with Image.open(src) as img:
-                img = img.convert("RGB")
-                img.thumbnail((THUMB_SIZE, THUMB_SIZE))
-                img.save(dst, "JPEG", quality=85)
+                thumbnail_rgb(img, THUMB_SIZE).save(dst, "JPEG", quality=85)
             return True
         except OSError as exc:
             log.warning("Thumbnail failed for %s: %s", src, exc)

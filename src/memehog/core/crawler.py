@@ -31,6 +31,7 @@ from sqlalchemy import func, select
 from ..config import Settings
 from ..db.models import Candidate, Item, RejectedHash, utcnow
 from .phash import dhash_image, near_any
+from .media import thumbnail_rgb
 
 log = logging.getLogger(__name__)
 
@@ -218,10 +219,8 @@ def _thumb_and_hash(data: bytes) -> tuple[bytes, str] | None:
     try:
         with Image.open(io.BytesIO(data)) as img:
             phash = dhash_image(img)
-            img = img.convert("RGB")
-            img.thumbnail((CAND_THUMB_SIZE, CAND_THUMB_SIZE))
             buf = io.BytesIO()
-            img.save(buf, "JPEG", quality=85)
+            thumbnail_rgb(img, CAND_THUMB_SIZE).save(buf, "JPEG", quality=85)
             return buf.getvalue(), phash
     except OSError:
         return None

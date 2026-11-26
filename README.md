@@ -180,7 +180,7 @@ Interactive docs: `http://pi:2137/api/docs`.
 One Python process, one container, one SQLite database:
 
 ```
-Telegram bot (aiogram) ─┐
+Telegram bot (httpx)   ─┐
 Web UI (FastAPI+HTMX) ──┼─→ download queue ─→ yt-dlp / gallery-dl / direct fetch
 REST API ───────────────┘         │
                                   ▼
