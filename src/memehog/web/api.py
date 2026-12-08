@@ -62,6 +62,7 @@ async def list_items(
     tag: str = "",
     type: str = "",
     spicy: bool = False,
+    reaction: bool = False,
     model: int | None = None,
     lang: str = "",
     page: int = 1,
@@ -70,7 +71,8 @@ async def list_items(
     search: SearchBackend = Depends(get_search),
 ) -> dict:
     items = await items_svc.list_items(
-        session, search, q=q, tag=tag, media_type=type, spicy=spicy, lang=lang,
+        session, search, q=q, tag=tag, media_type=type, spicy=spicy,
+        reaction=reaction, lang=lang,
         page=page, page_size=min(page_size, 200), model_profile_id=model,
     )
     return {"page": page, "items": [item_to_dict(i) for i in items]}
@@ -91,6 +93,7 @@ async def upload_item(
     file: UploadFile,
     caption: str = Form(""),
     spicy: bool = Form(False),
+    reaction: bool = Form(False),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     search: SearchBackend = Depends(get_search),
@@ -103,7 +106,7 @@ async def upload_item(
             fh.write(chunk)
     item, created = await ingest_file(
         session, settings, search, tmp_path,
-        origin="api", caption=caption or None, spicy=spicy,
+        origin="api", caption=caption or None, spicy=spicy, reaction=reaction,
     )
     return {"created": created, **item_to_dict(item)}
 
@@ -195,13 +198,16 @@ async def delete_client(
 class JobBody(BaseModel):
     url: str
     spicy: bool = False
+    reaction: bool = False
 
 
 @router.post("/jobs", status_code=202)
 async def submit_job(
     body: JobBody, queue: DownloadQueue = Depends(get_queue)
 ) -> dict:
-    job = await queue.submit(body.url, origin="api", spicy=body.spicy)
+    job = await queue.submit(
+        body.url, origin="api", spicy=body.spicy, reaction=body.reaction
+    )
     return job_to_dict(job)
 
 

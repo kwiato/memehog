@@ -127,6 +127,8 @@
 .drop-icon { font-size: 54px; }
 .drop-spicy { display: none; color: var(--accent); font-size: 14px; }
 body.spicy-mode .drop-spicy { display: block; }
+.drop-reaction { display: none; color: $reaction-fg; font-size: 14px; }
+body.reaction-mode .drop-reaction { display: block; }
 
 // Masonry: rows are 8px units, JS assigns each card a row span computed
 // from the aspect ratio stored in data-ar (see layoutMasonry). The visual

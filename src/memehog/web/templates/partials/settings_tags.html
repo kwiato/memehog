@@ -3,8 +3,9 @@
     <div>
       <h3>Tags</h3>
       <p class="muted">
-        Every tag in the library with its usage count — yours and the ones the
-        AI indexer attached. Deleting a tag removes it from all memes.
+        Every tag in the library with its usage count, yours and the ones the
+        AI indexer attached. Tick a few to merge them into one (the others
+        become its aliases) or to block them (removed everywhere, never added again).
       </p>
     </div>
     <button class="btn small" hx-post="/ui/tags/clean"
@@ -13,41 +14,122 @@
             ><i class="bi bi-eraser"></i> Clean all unused<span class="spin"></span></button>
   </div>
 
-  <table class="clients-table">
-    <thead>
-      <tr><th>Tag</th><th>Memes</th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for t in tag_stats %}
-      <tr>
-        <td>
-          {% if t.name == 'spicy' %}
-          <span class="tag spicy-chip">{{ t.name }}</span>
-          {% else %}
-          <a class="tag tag-link" href="/?tag={{ t.name | urlencode }}"
-             title="Show memes with this tag">{{ t.name }}</a>
-          {% endif %}
-        </td>
-        <td>
-          {{ t.items }}
-          {% if t.ai_items %}<span class="muted">({{ t.ai_items }} by AI <i class="bi bi-robot"></i>)</span>{% endif %}
-          {% if t.items == 0 %}<span class="muted">unused</span>{% endif %}
-        </td>
-        <td class="row-actions">
-          {% if t.name == 'spicy' %}
-          <span class="muted" title="System tag — drives the spicy view and file placement">system</span>
-          {% else %}
-          <button class="btn small danger" title="Delete tag"
-                  hx-post="/ui/tags/{{ t.name | urlencode }}/delete"
-                  hx-confirm="Remove tag '{{ t.name }}' from {{ t.items }} meme(s)?"
-                  hx-target="#tags-panel" hx-swap="outerHTML"><i class="bi bi-trash"></i></button>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      {% if not tag_stats %}
-      <tr><td colspan="3" class="muted">No tags yet.</td></tr>
-      {% endif %}
-    </tbody>
-  </table>
+  {% if tags_notice %}<p class="vlm-test ok"><i class="bi bi-check-circle"></i> {{ tags_notice }}</p>{% endif %}
+
+  <form id="tags-form" hx-target="#tags-panel" hx-swap="outerHTML">
+    <div class="tags-toolbar">
+      <span class="muted" id="tags-selected">Nothing selected</span>
+      <label class="muted" for="tags-target" id="tags-target-label" hidden>Merge into</label>
+      <select name="target" id="tags-target" hidden></select>
+      <button type="button" class="btn small" id="tags-merge-btn" disabled
+              hx-post="/ui/tags/merge" hx-include="#tags-form"
+              hx-confirm="Merge the selected tags? The other names become aliases."
+              ><i class="bi bi-intersect"></i> Merge</button>
+      <button type="button" class="btn small danger" id="tags-block-btn" disabled
+              hx-post="/ui/tags/block" hx-include="#tags-form"
+              hx-confirm="Remove the selected tags from every meme and block them for good?"
+              ><i class="bi bi-slash-circle"></i> Block</button>
+    </div>
+
+    <table class="clients-table">
+      <thead>
+        <tr><th></th><th>Tag</th><th>Memes</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for t in tag_stats %}
+        <tr>
+          <td>
+            {% if not t.system %}
+            <input type="checkbox" name="names" value="{{ t.name }}"
+                   data-items="{{ t['items'] }}" aria-label="Select {{ t.name }}">
+            {% endif %}
+          </td>
+          <td>
+            {% if t.name == 'spicy' %}
+            <span class="tag spicy-chip">{{ t.name }}</span>
+            {% elif t.name == 'reaction' %}
+            <span class="tag reaction-chip">{{ t.name }}</span>
+            {% else %}
+            <a class="tag tag-link" href="/?tag={{ t.name | urlencode }}"
+               title="Show memes with this tag">{{ t.name }}</a>
+            {% endif %}
+            {% if t.aliases %}
+            <div class="tag-aliases" title="Aliases: adding or searching these names means '{{ t.name }}'">
+              <span class="muted">also:</span>
+              {% for a in t.aliases %}
+              <span class="tag">{{ a }}
+                <button type="button" title="Forget this alias"
+                        hx-post="/ui/tags/aliases/{{ a | urlencode }}/delete"
+                        hx-target="#tags-panel" hx-swap="outerHTML"><i class="bi bi-x-lg"></i></button>
+              </span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </td>
+          <td>
+            {{ t['items'] }}
+            {% if t.ai_items %}<span class="muted">({{ t.ai_items }} by AI <i class="bi bi-robot"></i>)</span>{% endif %}
+            {% if t['items'] == 0 %}<span class="muted">unused</span>{% endif %}
+          </td>
+          <td><div class="row-actions">
+            {% if t.name == 'spicy' %}
+            <span class="muted" title="System tag, drives the spicy view and file placement">system</span>
+            {% elif t.name == 'reaction' %}
+            <span class="muted" title="System tag, drives the reactions view">system</span>
+            {% else %}
+            <button type="button" class="btn small danger" title="Delete tag"
+                    hx-post="/ui/tags/{{ t.name | urlencode }}/delete"
+                    hx-confirm="Remove tag '{{ t.name }}' from {{ t['items'] }} meme(s)?"
+                    hx-target="#tags-panel" hx-swap="outerHTML"><i class="bi bi-trash"></i></button>
+            {% endif %}
+          </div></td>
+        </tr>
+        {% endfor %}
+        {% if not tag_stats %}
+        <tr><td colspan="4" class="muted">No tags yet.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </form>
+
+  <h3>Blocked tags</h3>
+  {% if blocked_tags %}
+  <p class="muted">Never attached again, neither by the AI nor by hand.</p>
+  <div class="blocked-tags">
+    {% for name in blocked_tags %}
+    <span class="tag">{{ name }}
+      <button type="button" title="Unblock"
+              hx-post="/ui/tags/blocked/{{ name | urlencode }}/delete"
+              hx-target="#tags-panel" hx-swap="outerHTML"><i class="bi bi-x-lg"></i></button>
+    </span>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">None. Tick tags above and hit Block to keep them out for good.</p>
+  {% endif %}
+
+  <script>
+    // Merge target = one of the ticked tags, most-used first (htmx re-runs
+    // this script on every panel swap).
+    (() => {
+      const form = document.getElementById('tags-form');
+      const target = document.getElementById('tags-target');
+      const label = document.getElementById('tags-selected');
+      const merge = document.getElementById('tags-merge-btn');
+      const block = document.getElementById('tags-block-btn');
+      form.addEventListener('change', (e) => {
+        if (e.target.name !== 'names') return;
+        const picked = [...form.querySelectorAll('input[name="names"]:checked')]
+          .sort((a, b) => b.dataset.items - a.dataset.items);
+        const keep = target.value;
+        target.replaceChildren(...picked.map((cb) => new Option(cb.value, cb.value)));
+        if (picked.some((cb) => cb.value === keep)) target.value = keep;
+        label.textContent = picked.length ? `${picked.length} selected` : 'Nothing selected';
+        target.hidden = picked.length < 2;
+        document.getElementById('tags-target-label').hidden = picked.length < 2;
+        merge.disabled = picked.length < 2;
+        block.disabled = picked.length === 0;
+      });
+    })();
+  </script>
 </div>

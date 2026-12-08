@@ -161,3 +161,12 @@
 }
 body.spicy-mode .topbar { border-bottom-color: var(--accent); }
 .tag.spicy-chip { background: $spicy-bg; }
+
+// --- reaction mode ---
+.reaction-btn {
+  filter: grayscale(1);
+
+  &.active { filter: none; color: $reaction-fg; background: $reaction-bg; border-color: $reaction-fg; }
+}
+body.reaction-mode .topbar { border-bottom-color: $reaction-fg; }
+.tag.reaction-chip { background: $reaction-bg; color: $reaction-fg; }

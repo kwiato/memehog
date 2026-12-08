@@ -51,7 +51,7 @@
     {% if tag_rows %}
     <div class="tags">
       {% for name, source in tag_rows %}
-      <span class="tag{{ ' ai' if source == 'ai' else '' }}{{ ' spicy-chip' if name == 'spicy' else '' }}"
+      <span class="tag{{ ' ai' if source == 'ai' else '' }}{{ ' spicy-chip' if name == 'spicy' else '' }}{{ ' reaction-chip' if name == 'reaction' else '' }}"
             title="{{ 'Added by AI' if source == 'ai' else 'Added by you' }}">
         {{ name }}{% if source == 'ai' %} <i class="bi bi-robot"></i>{% endif %}
       </span>

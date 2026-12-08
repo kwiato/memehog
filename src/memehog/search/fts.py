@@ -32,6 +32,21 @@ class FtsSearch:
         await session.execute(
             text("DELETE FROM items_fts WHERE item_id = :id"), {"id": item.id}
         )
+        # Merged-away names stay searchable: "kotek" still finds memes now
+        # tagged "kot".
+        tags = list(tags)
+        if tags:
+            params = {f"t{i}": name for i, name in enumerate(tags)}
+            placeholders = ", ".join(f":{key}" for key in params)
+            rows = await session.execute(
+                text(
+                    "SELECT a.name FROM tag_aliases a "
+                    "JOIN tags t ON t.id = a.tag_id "
+                    f"WHERE t.name IN ({placeholders})"
+                ),
+                params,
+            )
+            tags += [name for (name,) in rows]
         await session.execute(
             text(
                 "INSERT INTO items_fts (item_id, caption, filename, tags, ocr_text) "

@@ -22,9 +22,9 @@
   {% endfor %}
   {% if has_more %}
   <div class="sentinel"
-       hx-get="/ui/items?q={{ q | urlencode }}&tag={{ tag | urlencode }}&type={{ type | urlencode }}&spicy={{ spicy }}&model={{ model }}&lang={{ lang }}&page={{ page + 1 }}"
+       hx-get="/ui/items?q={{ q | urlencode }}&tag={{ tag | urlencode }}&type={{ type | urlencode }}&spicy={{ spicy }}&reaction={{ reaction }}&model={{ model }}&lang={{ lang }}&page={{ page + 1 }}"
        hx-trigger="revealed" hx-swap="outerHTML"></div>
   {% endif %}
 {% elif page == 1 %}
-  <p class="muted empty">{% if spicy == '1' %}<i class="bi bi-fire"></i> No spicy memes yet…{% else %}Nothing here yet. Send something to the bot or hit the ＋ button!{% endif %}</p>
+  <p class="muted empty">{% if reaction == '1' %}<i class="bi bi-chat-quote"></i> No reaction memes yet. Mark one with the <i class="bi bi-chat-quote"></i> button in the lightbox.{% elif spicy == '1' %}<i class="bi bi-fire"></i> No spicy memes yet…{% else %}Nothing here yet. Send something to the bot or hit the ＋ button!{% endif %}</p>
 {% endif %}

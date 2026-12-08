@@ -70,6 +70,29 @@ class Tag(Base):
     )
 
 
+class TagAlias(Base):
+    """A merged-away tag name that now means `tag_id`. Aliases are not tags:
+    they never show up in lists, but adding one (by hand or by the AI)
+    attaches the canonical tag, and searching for one finds its memes."""
+
+    __tablename__ = "tag_aliases"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tag_id: Mapped[int] = mapped_column(
+        ForeignKey("tags.id", ondelete="CASCADE"), index=True
+    )
+
+
+class BlockedTag(Base):
+    """A tag name that is never attached again — the AI's proposals and
+    manual adds with this name are dropped."""
+
+    __tablename__ = "blocked_tags"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class ItemTag(Base):
     __tablename__ = "item_tags"
 
@@ -302,6 +325,8 @@ class Job(Base):
     requested_by: Mapped[str | None] = mapped_column(String(128), default=None)
     # Ingest the downloaded files straight into the spicy stash.
     spicy: Mapped[bool] = mapped_column(Boolean, default=False)
+    # …and/or tag them as reaction memes.
+    reaction: Mapped[bool] = mapped_column(Boolean, default=False)
     item_id: Mapped[int | None] = mapped_column(
         ForeignKey("items.id", ondelete="SET NULL"), default=None
     )

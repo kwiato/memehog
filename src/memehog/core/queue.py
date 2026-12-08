@@ -44,10 +44,14 @@ class DownloadQueue:
         origin: str,
         requested_by: str | None = None,
         spicy: bool = False,
+        reaction: bool = False,
         callback: JobCallback | None = None,
     ) -> Job:
         async with self._session_factory() as session:
-            job = Job(url=url, origin=origin, requested_by=requested_by, spicy=spicy)
+            job = Job(
+                url=url, origin=origin, requested_by=requested_by,
+                spicy=spicy, reaction=reaction,
+            )
             session.add(job)
             await session.commit()
         if callback is not None:
@@ -110,6 +114,7 @@ class DownloadQueue:
                         caption=dl.caption,
                         uploader=dl.uploader,
                         spicy=job.spicy,
+                        reaction=job.reaction,
                     )
                     items.append(item)
                     created_any = created_any or created

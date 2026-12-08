@@ -63,7 +63,7 @@
           {% endfor %}
           <td class="memes-tags">
             {% for name, source in tag_map.get(m.id, []) %}
-            <span class="tag{{ ' ai' if source == 'ai' else '' }}{{ ' spicy-chip' if name == 'spicy' else '' }}">{{ name }}</span>
+            <span class="tag{{ ' ai' if source == 'ai' else '' }}{{ ' spicy-chip' if name == 'spicy' else '' }}{{ ' reaction-chip' if name == 'reaction' else '' }}">{{ name }}</span>
             {% else %}<span class="muted">—</span>
             {% endfor %}
           </td>

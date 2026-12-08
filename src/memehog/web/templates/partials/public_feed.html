@@ -15,7 +15,7 @@
   <footer>
     {% if item.caption %}<p class="caption">{{ item.caption }}</p>{% endif %}
     <div class="tags">
-      {% for t in item.tags if t.name != 'spicy' %}
+      {% for t in item.tags if t.name not in ('spicy', 'reaction') %}
       <button type="button" class="tag" data-feed-tag="{{ t.name }}"
               {{ 'data-active' if t.name == tag }}>{{ t.name }}</button>
       {% endfor %}

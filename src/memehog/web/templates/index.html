@@ -59,9 +59,12 @@
       </select>
       {% endif %}
       <input type="hidden" name="spicy" value="0">
+      <input type="hidden" name="reaction" value="0">
     </div>
   </form>
   <div class="top-actions">
+    <button class="btn reaction-btn" title="Reactions: memes for replying, kept out of the gallery"
+            onclick="toggleReaction(this)"><i class="bi bi-chat-quote"></i></button>
     <button class="btn spicy-btn" title="Spicy mode" onclick="toggleSpicy(this)"><i class="bi bi-fire"></i></button>
     <details class="dropdown">
       <summary class="btn" title="Menu"><i class="bi bi-list"></i></summary>
@@ -103,6 +106,8 @@
           <label>Caption (optional)
             <input type="text" name="caption" placeholder="Description for search">
           </label>
+          <button type="button" id="upload-reaction-btn" class="btn reaction-btn"
+                  title="Upload as reaction" onclick="this.classList.toggle('active')"><i class="bi bi-chat-quote"></i></button>
           <button type="button" id="upload-spicy-btn" class="btn spicy-btn"
                   title="Upload as spicy" onclick="this.classList.toggle('active')"><i class="bi bi-fire"></i></button>
         </div>
@@ -118,6 +123,7 @@
     <div class="drop-icon"><i class="bi bi-box-arrow-in-down"></i></div>
     <p>Drop to add to the library</p>
     <p class="drop-spicy"><i class="bi bi-fire"></i> spicy mode on — going straight to the spicy stash</p>
+    <p class="drop-reaction"><i class="bi bi-chat-quote"></i> reaction mode on, uploads are tagged as reactions</p>
   </div>
 </div>
 
@@ -129,6 +135,18 @@
     spicyInput.value = spicyOn() ? '0' : '1';
     btn.classList.toggle('active', spicyOn());
     document.body.classList.toggle('spicy-mode', spicyOn());
+    refreshGrid();
+  }
+
+  // 💬 mode: the reaction memes only (they're hidden from the normal
+  // gallery). Independent of 🔥 — both on shows spicy reactions.
+  const reactionInput = document.querySelector('.filters input[name="reaction"]');
+  const reactionOn = () => reactionInput.value === '1';
+
+  function toggleReaction(btn) {
+    reactionInput.value = reactionOn() ? '0' : '1';
+    btn.classList.toggle('active', reactionOn());
+    document.body.classList.toggle('reaction-mode', reactionOn());
     refreshGrid();
   }
 
@@ -185,10 +203,12 @@
   const urlInput = uploadForm.querySelector('input[name="url"]');
   const captionRow = document.getElementById('caption-row');
   const uploadSpicyBtn = document.getElementById('upload-spicy-btn');
+  const uploadReactionBtn = document.getElementById('upload-reaction-btn');
 
   function openUpload() {
-    // Default the per-upload 🔥 toggle to the current browsing mode.
+    // Default the per-upload 🔥/💬 toggles to the current browsing mode.
     uploadSpicyBtn.classList.toggle('active', spicyOn());
+    uploadReactionBtn.classList.toggle('active', reactionOn());
     document.getElementById('upload-modal').classList.add('open');
   }
   function closeUpload() { document.getElementById('upload-modal').classList.remove('open'); }
@@ -250,8 +270,10 @@
     fab.title = `Uploading ${current} of ${stats.total}…`;
   }
 
-  function enqueueFiles(files, { caption = '', spicy = spicyOn() } = {}) {
-    for (const f of files) uploadQueue.push({ file: f, caption, spicy });
+  function enqueueFiles(
+    files, { caption = '', spicy = spicyOn(), reaction = reactionOn() } = {},
+  ) {
+    for (const f of files) uploadQueue.push({ file: f, caption, spicy, reaction });
     stats.total += files.length;
     processUploadQueue();
   }
@@ -262,11 +284,12 @@
     fab.classList.add('busy');
     while (uploadQueue.length) {
       fabUpdate();
-      const { file, caption, spicy } = uploadQueue.shift();
+      const { file, caption, spicy, reaction } = uploadQueue.shift();
       const fd = new FormData();
       fd.append('files', file);
       if (caption) fd.append('caption', caption);
       fd.append('spicy', spicy ? '1' : '0');
+      fd.append('reaction', reaction ? '1' : '0');
       try {
         const r = await postUpload(fd);
         stats.added += r.added;
@@ -297,11 +320,12 @@
     stats = { total: 0, done: 0, added: 0, duplicates: 0, failed: 0 };
   }
 
-  async function submitUrl(url, caption, spicy) {
+  async function submitUrl(url, caption, spicy, reaction) {
     const fd = new FormData();
     fd.append('url', url);
     if (caption) fd.append('caption', caption);
     fd.append('spicy', spicy ? '1' : '0');
+    fd.append('reaction', reaction ? '1' : '0');
     try {
       await postUpload(fd);
       showToast('Link queued for download');
@@ -314,11 +338,12 @@
     e.preventDefault();
     const caption = uploadForm.elements.caption.value.trim();
     const spicy = uploadSpicyBtn.classList.contains('active');
+    const reaction = uploadReactionBtn.classList.contains('active');
     if (fileInput.files.length) {
-      enqueueFiles(Array.from(fileInput.files), { caption, spicy });
+      enqueueFiles(Array.from(fileInput.files), { caption, spicy, reaction });
     }
     const url = urlInput.value.trim();
-    if (url) submitUrl(url, caption, spicy);
+    if (url) submitUrl(url, caption, spicy, reaction);
     uploadForm.reset();
     updateCaptionRow();
     closeUpload();

@@ -21,6 +21,14 @@ log = logging.getLogger(__name__)
 # so the folder on disk mirrors the split.
 SPICY_TAG = "spicy"
 
+# Reaction memes answer other messages and carry no context of their own, so
+# they get their own view (💬 mode) and stay out of the default gallery. No
+# folder split: unlike spicy there is nothing to keep apart on disk.
+REACTION_TAG = "reaction"
+
+# Tags with built-in behaviour: never deleted, merged, blocked or AI-attached.
+SYSTEM_TAGS = frozenset({SPICY_TAG, REACTION_TAG})
+
 
 def is_nsfw_text(text: str | None) -> bool:
     """Marker convention: "nsfw" anywhere in a message/caption (any case)
@@ -39,6 +47,7 @@ async def ingest_file(
     caption: str | None = None,
     uploader: str | None = None,
     spicy: bool = False,
+    reaction: bool = False,
 ) -> tuple[Item, bool]:
     """Move a downloaded/uploaded file into the library and register it.
 
@@ -74,10 +83,12 @@ async def ingest_file(
     phash = await asyncio.to_thread(phash_file, phash_src) if phash_src else None
 
     tags: list[Tag] = []
-    if spicy:
-        tag = await session.scalar(select(Tag).where(Tag.name == SPICY_TAG))
+    for name, wanted in ((SPICY_TAG, spicy), (REACTION_TAG, reaction)):
+        if not wanted:
+            continue
+        tag = await session.scalar(select(Tag).where(Tag.name == name))
         if tag is None:
-            tag = Tag(name=SPICY_TAG)
+            tag = Tag(name=name)
             session.add(tag)
             await session.flush()
         tags.append(tag)

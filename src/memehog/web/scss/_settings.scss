@@ -121,6 +121,26 @@
 }
 
 .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+// --- tags: merge/block toolbar, aliases, blocked list ---
+.tags-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+
+  select { width: auto; }
+}
+.tag-aliases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+
+  .tag { font-size: 12px; opacity: .8; }
+}
+.blocked-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .add-client { display: flex; gap: 8px; flex-wrap: wrap; }
 
 // --- VLM (AI indexing) widgets ---

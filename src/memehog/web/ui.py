@@ -27,7 +27,7 @@ from ..core import clients as clients_svc
 from ..core import items as items_svc
 from ..core.indexer import STATUS as indexer_status
 from ..core.indexer import describe_image, reindex_item, requeue_items, run_indexing
-from ..core.library import SPICY_TAG
+from ..core.library import SYSTEM_TAGS
 from ..core.library import ingest_file
 from ..core.queue import DownloadQueue
 from ..db.models import (
@@ -155,7 +155,7 @@ async def settings_page(
     )
     ctx = {
         "tab": tab if tab in ("ai", "tags", "memes") else "general",
-        "tag_stats": await items_svc.tag_stats(session),
+        **await _tags_ctx(session),
         "clients": await clients_svc.list_clients(session),
         "owners": sorted(settings.allowed_ids),
         "scan_hour": _cron_hour(cron),
@@ -639,6 +639,7 @@ async def grid(
     tag: str = "",
     type: str = "",
     spicy: str = "0",
+    reaction: str = "0",
     model: str = "",
     lang: str = "",
     page: int = 1,
@@ -647,7 +648,7 @@ async def grid(
 ):
     items = await items_svc.list_items(
         session, search, q=q, tag=tag, media_type=type,
-        spicy=spicy == "1", lang=lang, page=page,
+        spicy=spicy == "1", reaction=reaction == "1", lang=lang, page=page,
         model_profile_id=int(model) if model.isdigit() else None,
     )
     has_more = len(items) == items_svc.PAGE_SIZE
@@ -662,6 +663,7 @@ async def grid(
             "tag": tag,
             "type": type,
             "spicy": spicy,
+            "reaction": reaction,
             "model": model,
             "lang": lang,
         },
@@ -834,12 +836,14 @@ async def upload(
     url: str = Form(""),
     caption: str = Form(""),
     spicy: str = Form("0"),
+    reaction: str = Form("0"),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
     search: SearchBackend = Depends(get_search),
     queue: DownloadQueue = Depends(get_queue),
 ):
     is_spicy = spicy == "1"
+    is_reaction = reaction == "1"
     added = 0
     duplicates = 0
     for file in files or []:
@@ -853,7 +857,7 @@ async def upload(
         _, created = await ingest_file(
             session, settings, search, tmp_path,
             origin="web", caption=caption or None, uploader="web",
-            spicy=is_spicy,
+            spicy=is_spicy, reaction=is_reaction,
         )
         if created:
             added += 1
@@ -862,7 +866,8 @@ async def upload(
     queued = 0
     if url.strip():
         await queue.submit(
-            url.strip(), origin="web", requested_by="web", spicy=is_spicy
+            url.strip(), origin="web", requested_by="web",
+            spicy=is_spicy, reaction=is_reaction,
         )
         queued = 1
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
@@ -897,6 +902,20 @@ async def toggle_spicy(
     if item is None:
         raise HTTPException(404, "Item not found")
     item = await items_svc.toggle_spicy(session, settings, search, item)
+    return await _detail_response(request, session, item)
+
+
+@router.post("/ui/items/{item_id}/reaction", response_class=HTMLResponse)
+async def toggle_reaction(
+    request: Request,
+    item_id: int,
+    session: AsyncSession = Depends(get_session),
+    search: SearchBackend = Depends(get_search),
+):
+    item = await items_svc.get_item(session, item_id)
+    if item is None:
+        raise HTTPException(404, "Item not found")
+    item = await items_svc.toggle_reaction(session, search, item)
     return await _detail_response(request, session, item)
 
 
@@ -945,7 +964,7 @@ async def _memes_ctx(session: AsyncSession, page: int, flt: str) -> dict:
         tagged = (
             select(ItemTag.item_id)
             .join(Tag, Tag.id == ItemTag.tag_id)
-            .where(Tag.name != SPICY_TAG)
+            .where(Tag.name.not_in(SYSTEM_TAGS))
         )
         stmt = stmt.where(Item.id.not_in(tagged))
     elif flt == "missing" and active_ids:
@@ -1021,12 +1040,76 @@ async def memes_reindex(
 # --- tags management (settings page) -----------------------------------------
 
 
-async def _tags_panel_response(request: Request, session: AsyncSession):
-    return templates.TemplateResponse(
-        request,
-        "partials/settings_tags.html",
-        {"tag_stats": await items_svc.tag_stats(session)},
-    )
+async def _tags_ctx(session: AsyncSession) -> dict:
+    return {
+        "tag_stats": await items_svc.tag_stats(session),
+        "blocked_tags": await items_svc.blocked_tags(session),
+    }
+
+
+async def _tags_panel_response(
+    request: Request, session: AsyncSession, notice: str = ""
+):
+    ctx = await _tags_ctx(session)
+    ctx["tags_notice"] = notice
+    return templates.TemplateResponse(request, "partials/settings_tags.html", ctx)
+
+
+@router.post("/ui/tags/merge", response_class=HTMLResponse)
+async def tags_merge(
+    request: Request,
+    names: list[str] = Form(default=[]),
+    target: str = Form(""),
+    session: AsyncSession = Depends(get_session),
+    search: SearchBackend = Depends(get_search),
+):
+    others = [n for n in names if n != target]
+    notice = ""
+    if target and others:
+        touched = await items_svc.merge_tags(session, search, target, others)
+        notice = (
+            f"Merged {', '.join(others)} into '{target}' "
+            f"({touched} meme(s)). The old names are now aliases."
+        )
+    return await _tags_panel_response(request, session, notice)
+
+
+@router.post("/ui/tags/block", response_class=HTMLResponse)
+async def tags_block(
+    request: Request,
+    names: list[str] = Form(default=[]),
+    session: AsyncSession = Depends(get_session),
+    search: SearchBackend = Depends(get_search),
+):
+    notice = ""
+    if names:
+        touched = await items_svc.block_tags(session, search, names)
+        notice = (
+            f"Blocked {', '.join(names)}: removed from {touched} meme(s), "
+            f"the AI won't add it again."
+        )
+    return await _tags_panel_response(request, session, notice)
+
+
+@router.post("/ui/tags/blocked/{name}/delete", response_class=HTMLResponse)
+async def tags_unblock(
+    request: Request,
+    name: str,
+    session: AsyncSession = Depends(get_session),
+):
+    await items_svc.unblock_tag(session, name)
+    return await _tags_panel_response(request, session)
+
+
+@router.post("/ui/tags/aliases/{name}/delete", response_class=HTMLResponse)
+async def tags_remove_alias(
+    request: Request,
+    name: str,
+    session: AsyncSession = Depends(get_session),
+    search: SearchBackend = Depends(get_search),
+):
+    await items_svc.remove_alias(session, search, name)
+    return await _tags_panel_response(request, session)
 
 
 @router.post("/ui/tags/{name}/delete", response_class=HTMLResponse)

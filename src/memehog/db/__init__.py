@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import (
 from .models import (  # noqa: F401
     AppSetting,
     Base,
+    BlockedTag,
     Candidate,
     Embedding,
     Item,
@@ -21,6 +22,7 @@ from .models import (  # noqa: F401
     RejectedHash,
     Submission,
     Tag,
+    TagAlias,
     TelegramClient,
     Visitor,
     VlmError,
@@ -81,6 +83,10 @@ async def _migrate(conn) -> None:
     if "spicy" not in cols:
         await conn.execute(
             text("ALTER TABLE jobs ADD COLUMN spicy BOOLEAN NOT NULL DEFAULT 0")
+        )
+    if "reaction" not in cols:
+        await conn.execute(
+            text("ALTER TABLE jobs ADD COLUMN reaction BOOLEAN NOT NULL DEFAULT 0")
         )
 
     cols = {

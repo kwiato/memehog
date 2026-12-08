@@ -29,7 +29,8 @@ from ..config import Settings
 from ..db.models import Item, ItemTag, Tag, VlmError, VlmProfile, VlmText, utcnow
 from ..search.base import SearchBackend
 from .appsettings import effective_settings, ensure_profile_from_env
-from .library import SPICY_TAG
+from .items import resolve_tag_name
+from .library import SPICY_TAG, SYSTEM_TAGS
 from .media import make_thumbnail
 
 log = logging.getLogger(__name__)
@@ -206,7 +207,7 @@ async def _build_tags_hint(session: AsyncSession, settings: Settings) -> str:
     rows = await session.execute(
         select(Tag.name)
         .join(ItemTag, ItemTag.tag_id == Tag.id)
-        .where(Tag.name != SPICY_TAG)
+        .where(Tag.name.not_in(SYSTEM_TAGS))
         .group_by(Tag.id)
         .order_by(func.count(ItemTag.item_id).desc())
         .limit(TAGS_HINT_LIMIT)
@@ -257,8 +258,9 @@ async def _apply_ai_tags(
 ) -> list[str]:
     """Attach model-proposed tags (marked source='ai') and refresh the FTS row.
 
-    Dedupes against the item's existing tags, never touches the reserved
-    spicy tag, and caps the number of AI tags per item."""
+    Maps aliases to their canonical tag, drops blocked names, dedupes against
+    the item's existing tags, never touches the system tags, and caps the
+    number of AI tags per item."""
     existing = dict(
         (
             await session.execute(
@@ -272,7 +274,10 @@ async def _apply_ai_tags(
     added: list[str] = []
     for raw in tag_names:
         name = _normalize_tag(raw)
-        if not name or name == SPICY_TAG or name in existing:
+        if not name or name in SYSTEM_TAGS:
+            continue
+        name = await resolve_tag_name(session, name)
+        if name is None or name in existing or name in added:
             continue
         if ai_count + len(added) >= MAX_AI_TAGS_PER_ITEM:
             break
