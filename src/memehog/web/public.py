@@ -28,12 +28,14 @@ from ..core import submissions as subs_svc
 from ..db.models import Visitor
 from ..search.base import SearchBackend
 from .deps import get_search, get_session, get_settings
+from .styles import css_version
 from sqlalchemy.ext.asyncio import AsyncSession
 
 log = logging.getLogger(__name__)
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["css_version"] = css_version
 
 FEED_PAGE_SIZE = 10
 VISITOR_COOKIE = "memehog_visitor"

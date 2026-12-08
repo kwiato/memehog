@@ -91,6 +91,7 @@ async def test_web_flow(client, settings, session_factory, search):
 
     page = await client.get("/")
     assert "toggleReaction" in page.text
+    assert "/static/style.css?v=" in page.text  # cache-buster for new classes
 
 
 async def test_api_reaction_param(client, settings, session_factory, search):

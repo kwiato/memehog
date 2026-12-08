@@ -42,9 +42,11 @@ from ..db.models import (
 )
 from ..search.base import SearchBackend
 from .deps import get_queue, get_search, get_session, get_settings
+from .styles import css_version
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["css_version"] = css_version
 
 
 @router.get("/", response_class=HTMLResponse)

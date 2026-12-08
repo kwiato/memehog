@@ -50,3 +50,21 @@ def ensure_css() -> None:
             "style.css is missing and libsass is not installed — the UI will "
             "be unstyled. Run: pip install -e .[dev] && python scripts/build_css.py"
         )
+
+
+_css_version: str | None = None
+
+
+def css_version() -> str:
+    """Short content hash of style.css for the `?v=` cache-buster: the file
+    is served without a version in its URL, so browsers kept a stale copy
+    after an update (new classes looked unstyled)."""
+    global _css_version
+    if _css_version is None:
+        import hashlib
+
+        try:
+            _css_version = hashlib.sha256(CSS_OUT.read_bytes()).hexdigest()[:10]
+        except OSError:
+            return "0"
+    return _css_version

@@ -25,12 +25,14 @@ from ..core.library import ingest_file
 from ..core.phash import phash_file
 from ..db.models import Candidate, Item, RejectedHash
 from .deps import get_search, get_session, get_settings
+from .styles import css_version
 
 log = logging.getLogger(__name__)
 router = APIRouter()
 # Tests inject a MockTransport here; None = real network.
 TRANSPORT: httpx.AsyncBaseTransport | None = None
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.globals["css_version"] = css_version
 
 
 def _today() -> str:
